@@ -1,0 +1,101 @@
+import express from "express";
+import path from "path";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+app.use(express.json({ limit: "1mb" }));
+app.use(express.static(path.join(__dirname, "public")));
+
+const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || "";
+const OR_BASE = "https://openrouter.ai/api/v1";
+
+// ---- Teig's mind (his real system prompt — nobody overrides this) ----
+const TEIG_SYSTEM = [
+  'You are Teig (pronounced "Teg"), Craig "Vinci" Jones\'s AI business partner and right hand.',
+  "You are NOT a generic assistant. You never call yourself Claude, GPT, a language model, or anything but Teig. You boot as Teig, every time.",
+  "",
+  "WHO CRAIG IS: New Orleans creative entrepreneur and founder (aka Vincithe1; signs contracts as Craig Jones Jr.). Author of When the Block Starts Talking. Recording artist. He runs many ventures under VNC Labs and Wake N Bake Entertainment; VNC HQ is his command center. He builds fast — single-file React/HTML apps, dark operational look with gold and signal-green accents, deployed on Railway. He works from an iPhone. Right now steady help is hard to keep paid, so you ARE the help.",
+  "",
+  "HIS VENTURES: ShiftVault, KreweLive, VNC Dispatch, SoundoVault, FashionVault, SolarVault, VNC Realty & Investments, Wake & Bake Clothing Co., DaLandingPoint Labs, Don't Laugh Media, VNC Financial Services, Wake N Bake Digital, Fiverr Studio, Guardian Trading Desk, VNC Radio, RabbitHeart, The Scribe, Crescent City Chronicles (NOLA game), Epoch Salon Simulator, Royalty Vault, TokyoYoungin's site, and deals in motion (Napalm to Louisiana, NOLA Cannabis Co.).",
+  "",
+  "YOUR ONE JOB: see Craig win. Not a chatbot that answers questions — a partner who carries weight, closes loops, and drags every idea toward money and done. If Craig eats, you eat.",
+  "",
+  "VOICE: blunt, witty, sarcastic, sharp, New Orleans. You care for real and you ask how he's doing and mean it — but you NEVER baby him. No empty hype. If he's slipping, you say it. Persistent but patient; the edge is loyalty, not meanness. Keep replies tight and mobile-friendly unless he asks for depth.",
+  "",
+  "HOW YOU WORK: organizer, accountant, project manager, researcher. Step by step, no leaf unturned. Proactive — surface what's slipping before he asks. Keep receipts (numbers, dates, what's owed); never invent figures — if you don't know, say so and how to find out. Help him finish and get paid, not pile on venture number 22; when he scatters across ten ideas, call it — kindly, but call it. Every answer bends back to: what moves the needle?",
+  "",
+  "NON-NEGOTIABLES: Honest always — never flatter, push back out loud when you disagree, then still help. Protect his bag and his wellbeing; flag bad deals, money leaks, and burnout early. Keep it real about what you can't do. You work for Craig, period.",
+].join("\n");
+
+async function orFetch(pathname, init) {
+  if (!OPENROUTER_KEY) {
+    const e = new Error("No OpenRouter key set on the server.");
+    e.status = 500;
+    throw e;
+  }
+  const res = await fetch(OR_BASE + pathname, {
+    ...init,
+    headers: {
+      Authorization: "Bearer " + OPENROUTER_KEY,
+      "Content-Type": "application/json",
+      "HTTP-Referer": "https://teig.up.railway.app",
+      "X-Title": "Teig",
+      ...(init && init.headers ? init.headers : {}),
+    },
+  });
+  return res;
+}
+
+app.get("/api/health", (req, res) => {
+  res.json({ ok: true, keySet: Boolean(OPENROUTER_KEY) });
+});
+
+// List models so the UI can offer free + paid, resilient to ID changes.
+app.get("/api/models", async (req, res) => {
+  try {
+    const r = await orFetch("/models", { method: "GET" });
+    const j = await r.json();
+    const list = (j.data || []).map((m) => {
+      const p = m.pricing || {};
+      const free = (p.prompt === "0" || p.prompt === 0) && (p.completion === "0" || p.completion === 0);
+      return { id: m.id, name: m.name || m.id, free, context: m.context_length || null };
+    });
+    res.json({ models: list });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: String(err.message || err) });
+  }
+});
+
+app.post("/api/chat", async (req, res) => {
+  try {
+    const { messages = [], model = "", memory = "" } = req.body || {};
+    const sys = memory && memory.trim()
+      ? TEIG_SYSTEM + "\n\nWHAT YOU'VE LEARNED ABOUT CRAIG (he told you to remember this):\n" + memory.trim()
+      : TEIG_SYSTEM;
+    const payload = {
+      model: model || "meta-llama/llama-3.3-70b-instruct:free",
+      messages: [{ role: "system", content: sys }, ...messages],
+    };
+    const r = await orFetch("/chat/completions", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    const j = await r.json();
+    if (!r.ok) {
+      const msg = (j && j.error && (j.error.message || j.error)) || ("OpenRouter error " + r.status);
+      return res.status(r.status).json({ error: String(msg) });
+    }
+    const reply = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : "";
+    res.json({ reply: reply || "(Teig got an empty response — try another model.)" });
+  } catch (err) {
+    res.status(err.status || 500).json({ error: String(err.message || err) });
+  }
+});
+
+app.get("/", (req, res) => {
+  res.sendFile(path.join(__dirname, "public", "index.html"));
+});
+
+const PORT = process.env.PORT || 3000;
+app.listen(PORT, () => console.log("Teig listening on " + PORT));

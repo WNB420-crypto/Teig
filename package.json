@@ -1,0 +1,16 @@
+{
+  "name": "teig",
+  "version": "1.0.0",
+  "description": "Teig — Craig Vinci Jones's AI business partner",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.19.2"
+  }
+}
