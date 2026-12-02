@@ -53,7 +53,11 @@
 </head>
 <body>
 <div id="app">
-  <div class="projection" aria-hidden="true"></div>
+  <div class="projection" aria-hidden="true">
+    <div class="face"></div>
+    <div class="aura"></div>
+    <div class="scan"></div>
+  </div>
   <header>
     <img id="avatar" class="ava" alt="Teig" />
     <div class="brand"><b>TEIG</b><small>VNC HQ · YOUR RIGHT HAND</small></div>
@@ -180,6 +184,7 @@ async function send(){
   state.history.push({role:"user", content:text});
   bubble("user", text); save();
   sendBtn.disabled=true;
+  const app=document.getElementById("app"); app.classList.add("speaking");
   const thinking = bubble("assistant","…"); thinking.className="bub dots";
   thinking.textContent="Teig's on it…";
   try{
@@ -193,13 +198,14 @@ async function send(){
     });
     const j = await r.json();
     thinking.parentElement.remove();
-    if(!r.ok){ errLine("Teig hit a wall: " + (j.error||("error "+r.status)) + "  — try another model in ⚙︎"); sendBtn.disabled=false; return; }
+    if(!r.ok){ errLine("Teig hit a wall: " + (j.error||("error "+r.status)) + "  — try another model in ⚙︎"); app.classList.remove("speaking"); sendBtn.disabled=false; return; }
     state.history.push({role:"assistant", content:j.reply});
     bubble("assistant", j.reply); save();
   }catch(e){
     thinking.parentElement.remove();
     errLine("Couldn't reach Teig: " + e.message);
   }
+  app.classList.remove("speaking");
   sendBtn.disabled=false;
 }
 

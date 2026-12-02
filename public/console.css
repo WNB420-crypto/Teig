@@ -1,20 +1,53 @@
 :root{
   --bg:#040c13;--panel:#0b1d29;--panel2:#0c2230;--line:#294958;
-  --gold:#f3bd66;--text:#eaf5f8;--dim:#a5bdc7;--green:#6fe2db;
+  --gold:#f3bd66;--text:#eaf5f8;--dim:#a5bdc7;--green:#6fe2db;--cyan:#6ed7de;
 }
 body{background:radial-gradient(ellipse at 24% 30%,#142b37,transparent 65%),#030a10}
-#app{position:relative;isolation:isolate;max-width:1280px;overflow:hidden;background:#07141e;
-  box-shadow:0 0 80px #0008}
-.projection{position:relative;order:0;flex:0 0 clamp(105px,23dvh,240px);
-  background:linear-gradient(0deg,#04111ddd,transparent 48%),url(assets/teig-core.jpg) center 51%/cover;
-  border-bottom:1px solid #826644}
-.projection::after{content:"";position:absolute;inset:12px;border:1px solid #e6bf792e;
-  background:linear-gradient(#ffc676,#ffc676) left top/32px 2px no-repeat,
-  linear-gradient(#ffc676,#ffc676) right bottom/32px 2px no-repeat}
+#app{position:relative;isolation:isolate;max-width:1280px;overflow:hidden;background:#07141e;box-shadow:0 0 80px #0008}
+
+/* ====== THE LIVING ENTITY (his face) ====== */
+.projection{position:relative;order:0;flex:0 0 clamp(200px,42dvh,380px);overflow:hidden;
+  background:#030a10;border-bottom:1px solid #2a4a59}
+.projection .face{position:absolute;inset:0;
+  background:url(assets/teig-portrait.jpg) center 34%/cover;
+  filter:saturate(1.05) contrast(1.02) brightness(.97);
+  animation:breathe 7s ease-in-out infinite;will-change:transform,filter}
+/* ambient eye / core glow that pulses like he's "awake" */
+.projection .face::after{content:"";position:absolute;inset:0;mix-blend-mode:screen;
+  background:radial-gradient(40% 24% at 50% 35%,rgba(95,230,238,.30),transparent 70%);
+  animation:eyeglow 3.4s ease-in-out infinite}
+/* reactive aura ring */
+.projection .aura{position:absolute;inset:0;pointer-events:none;
+  box-shadow:inset 0 0 95px rgba(4,14,20,.92), inset 0 0 34px rgba(70,205,225,.12);
+  animation:aura 5s ease-in-out infinite}
+/* slow scan sweep */
+.projection .scan{position:absolute;left:0;right:0;height:42%;top:-45%;pointer-events:none;
+  background:linear-gradient(180deg,transparent,rgba(110,230,238,.09) 55%,rgba(130,240,245,.20),transparent);
+  animation:scan 6.5s linear infinite}
+/* HUD corner frame */
+.projection::after{content:"";position:absolute;inset:12px;pointer-events:none;border:1px solid #6ed7de1f;
+  background:linear-gradient(#8fe9ef,#8fe9ef) left top/30px 2px no-repeat,
+  linear-gradient(#8fe9ef,#8fe9ef) left top/2px 30px no-repeat,
+  linear-gradient(#8fe9ef,#8fe9ef) right bottom/30px 2px no-repeat,
+  linear-gradient(#8fe9ef,#8fe9ef) right bottom/2px 30px no-repeat}
+/* status label */
+.projection::before{content:"◉ TEIG · CORE ONLINE";position:absolute;left:16px;bottom:12px;z-index:3;
+  font:600 10px/1 ui-monospace,monospace;letter-spacing:.24em;color:#9fe9f0;text-shadow:0 0 9px #0bd9ff66}
+
+/* ---- he reacts when he's talking to you ---- */
+#app.speaking .projection::before{content:"◉ TEIG · SPEAKING"}
+#app.speaking .projection .face{animation-duration:3.1s;filter:saturate(1.3) contrast(1.06) brightness(1.1)}
+#app.speaking .projection .face::after{animation-duration:1s;background:radial-gradient(46% 30% at 50% 35%,rgba(125,248,252,.55),transparent 72%)}
+#app.speaking .projection .aura{animation-duration:1.5s;box-shadow:inset 0 0 95px rgba(4,14,20,.85), inset 0 0 52px rgba(90,235,250,.4)}
+#app.speaking .projection .scan{animation-duration:2.1s}
+
 header{order:-1;min-height:70px;padding:12px clamp(16px,3vw,38px);
   background:linear-gradient(120deg,#163241,#091621 60%,#102531);border-bottom-color:#457080}
-.ava,.msg.teig .mini{border-color:#6ed7de;box-shadow:0 0 12px #49d0e32e}
-img[src^="data:image/svg+xml;utf8,"]{content:url(assets/teig-portrait.jpg);object-fit:cover;object-position:center 38%}
+/* the swirl, demoted to his living glyph */
+.ava,.msg.teig .mini{border-color:#6ed7de;box-shadow:0 0 12px #49d0e34d;object-position:center}
+#avatar{animation:spin 22s linear infinite, glow 4s ease-in-out infinite}
+#app.speaking #avatar{animation:spin 7s linear infinite, glow 1.4s ease-in-out infinite}
+img[src^="data:image/svg+xml;utf8,"]{content:url(assets/teig-core.jpg);object-fit:cover}
 .brand b{font-family:system-ui,sans-serif;font-size:23px;letter-spacing:.23em;color:#dcf7fa}
 .brand small,.row label{font-family:ui-monospace,monospace;letter-spacing:.12em}
 .gear,.btn,select,textarea{border-radius:6px}
@@ -32,12 +65,20 @@ footer{padding:14px clamp(14px,2.5vw,32px) max(14px,env(safe-area-inset-bottom))
 #in{min-width:0;background:#06151f;box-shadow:inset 0 2px 5px #0004}
 #send{border-radius:6px;background:linear-gradient(#ffda94,#efb15c);color:#291c09}
 :focus-visible{outline:2px solid #80e9f2;outline-offset:2px}
+
+@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.035)}}
+@keyframes eyeglow{0%,100%{opacity:.45}50%{opacity:1}}
+@keyframes aura{0%,100%{opacity:.78}50%{opacity:1}}
+@keyframes scan{0%{top:-45%}100%{top:115%}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes glow{0%,100%{box-shadow:0 0 10px #49d0e340}50%{box-shadow:0 0 18px #6ee6ee99}}
+
 @media(min-width:850px){
-  #app{display:grid;grid-template-columns:42% 1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto}
+  #app{display:grid;grid-template-columns:44% 1fr;grid-template-rows:auto auto minmax(0,1fr) auto auto}
   header{grid-column:1/-1;grid-row:1}
-  .projection,#app:has(#panel.open) .projection{display:block;grid-column:1;grid-row:2/6;border:0;border-right:1px solid #536470;
-    background-position:center;background-size:cover}
+  .projection,#app:has(#panel.open) .projection{display:block;grid-column:1;grid-row:2/6;border:0;border-right:1px solid #536470;flex:none}
   #panel,#log,.hint,footer{grid-column:2}
   #panel{grid-row:2;max-height:51dvh}#log{grid-row:3}.hint{grid-row:4}footer{grid-row:5}
 }
-@media(max-height:550px) and (max-width:849px){.projection{display:none}}
+@media(max-height:560px) and (max-width:849px){.projection{flex-basis:160px}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}}
