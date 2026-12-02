@@ -3,323 +3,225 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-<title>TEIG</title>
+<title>Teig</title>
 <style>
   :root{
-    --bg0:#04070e; --bg1:#081326; --cyan:#35e3ff; --blue:#2b8cff; --ice:#cdeeff;
-    --dim:#5f84ad; --line:rgba(90,170,240,.22); --panel:rgba(18,40,72,.32); --warn:#ffb84d;
+    --bg:#0a0b0d; --panel:#121418; --panel2:#171a1f; --line:#23272e;
+    --gold:#d8b45a; --green:#46e08a; --text:#e9ecef; --dim:#8b929c; --user:#1d2733;
   }
   *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
-  html,body{margin:0;height:100%;background:var(--bg0);color:var(--ice);overflow:hidden;
-    font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace;overscroll-behavior:none}
-  #bg{position:fixed;inset:0;z-index:0;
-    background:
-      radial-gradient(120% 80% at 50% 0%, #0d2142 0%, #06101f 45%, #04070e 100%);
-  }
-  #grid{position:fixed;inset:0;z-index:0;opacity:.35;
-    background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);
-    background-size:44px 44px;mask-image:radial-gradient(70% 60% at 50% 35%,#000 20%,transparent 80%);
-    -webkit-mask-image:radial-gradient(70% 60% at 50% 35%,#000 20%,transparent 80%)}
-  #app{position:relative;z-index:2;display:flex;flex-direction:column;height:100dvh;max-width:760px;margin:0 auto}
-
-  /* ---- top status bar ---- */
-  .bar{display:flex;align-items:center;gap:10px;padding:10px 14px;border-bottom:1px solid var(--line);
-    font-size:10px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim)}
-  .bar .live{color:var(--cyan)}
-  .dot{width:7px;height:7px;border-radius:50%;background:var(--cyan);box-shadow:0 0 10px var(--cyan);
-    display:inline-block;margin-right:5px;animation:breathe 2.4s ease-in-out infinite}
-  .bar b{color:var(--ice);letter-spacing:.32em;font-size:13px}
-  .bar .right{margin-left:auto;display:flex;gap:12px;align-items:center}
-  .gear{background:none;border:1px solid var(--line);color:var(--dim);border-radius:7px;
-    padding:5px 9px;font:inherit;font-size:11px;cursor:pointer}
-
-  /* ---- entity core ---- */
-  #core{position:relative;flex:0 0 auto;height:34vh;min-height:220px;display:flex;align-items:center;justify-content:center;
-    transition:height .5s ease}
-  #core.min{height:17vh;min-height:120px}
-  .stage{position:relative;width:min(78vw,300px);height:100%;display:flex;align-items:center;justify-content:center}
-  .rings{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none}
-  .ring{position:absolute;border-radius:50%;border:1px solid rgba(53,227,255,.25)}
-  .r1{width:86%;height:86%;border-style:dashed;animation:spin 26s linear infinite}
-  .r2{width:102%;height:102%;border-color:rgba(43,140,255,.22);border-top-color:var(--cyan);animation:spin 14s linear infinite reverse}
-  .r3{width:70%;height:70%;border-color:rgba(53,227,255,.12);border-bottom-color:rgba(53,227,255,.5);animation:spin 20s linear infinite}
-  svg.bust{position:relative;width:62%;height:92%;overflow:visible;filter:drop-shadow(0 0 14px rgba(53,227,255,.5))}
-  .trace{stroke:var(--cyan);fill:none;opacity:.55}
-  .node{fill:var(--cyan)}
-  .silh{fill:url(#fillG);stroke:var(--cyan);stroke-width:1.1;opacity:.92}
-  .eye{fill:#eafbff;filter:url(#glow)}
-  .scan{stroke:var(--cyan);stroke-width:1.4;opacity:.8;filter:url(#glow)}
-  #core.think .r1{animation-duration:6s}
-  #core.think .r2{animation-duration:3.5s}
-  #core.think .eye{animation:flare .7s ease-in-out infinite}
-  .corelabel{position:absolute;bottom:4px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:.3em;
-    color:var(--dim);text-transform:uppercase;white-space:nowrap}
-  .corelabel span{color:var(--cyan)}
-
-  /* ---- readout strip ---- */
-  .strip{display:flex;gap:8px;padding:8px 12px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}
-  .strip::-webkit-scrollbar{display:none}
-  .cell{flex:0 0 auto;border:1px solid var(--line);background:var(--panel);border-radius:9px;padding:7px 11px;min-width:84px}
-  .cell .k{font-size:8.5px;letter-spacing:.18em;color:var(--dim);text-transform:uppercase}
-  .cell .v{font-size:14px;color:var(--cyan);margin-top:3px}
-  .cell .v.sm{font-size:11px;color:var(--ice)}
-
-  /* ---- comms log ---- */
-  #log{flex:1;overflow-y:auto;padding:14px 14px 6px;display:flex;flex-direction:column;gap:12px;scrollbar-width:none}
-  #log::-webkit-scrollbar{display:none}
-  .line{font-size:14px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word;padding-left:14px;position:relative}
-  .line:before{content:"";position:absolute;left:0;top:3px;bottom:3px;width:2px;border-radius:2px}
-  .line.me{color:var(--ice)}
-  .line.me:before{background:var(--blue);box-shadow:0 0 8px var(--blue)}
-  .line.me .who{color:var(--blue)}
-  .line.teig{color:#dff6ff}
-  .line.teig:before{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
-  .line.teig .who{color:var(--cyan)}
-  .who{font-size:10px;letter-spacing:.2em;text-transform:uppercase;display:block;margin-bottom:3px;opacity:.9}
-  .err{color:#ff8a8a;font-size:12px;border:1px solid #512; background:rgba(60,10,10,.3);border-radius:8px;padding:9px 11px}
-  .think{color:var(--cyan);font-size:12px;letter-spacing:.16em;text-transform:uppercase;opacity:.85;padding-left:14px}
-
-  /* ---- comms input ---- */
-  footer{border-top:1px solid var(--line);padding:10px 12px;display:flex;align-items:flex-end;gap:10px;
-    background:linear-gradient(0deg,rgba(6,16,32,.9),transparent)}
-  .micwrap{position:relative;flex:1;display:flex;align-items:center;gap:10px;border:1px solid var(--line);
-    background:var(--panel);border-radius:13px;padding:6px 8px 6px 14px}
-  .pulse{width:10px;height:10px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px var(--cyan);
-    flex:0 0 auto;animation:breathe 2s ease-in-out infinite}
-  #in{flex:1;background:none;border:none;color:var(--ice);font:inherit;font-size:15px;resize:none;
-    max-height:120px;min-height:26px;line-height:1.35;outline:none}
-  #in::placeholder{color:var(--dim);letter-spacing:.06em}
-  #send{background:linear-gradient(180deg,var(--cyan),var(--blue));color:#021018;border:none;border-radius:11px;
-    height:44px;padding:0 16px;font:inherit;font-weight:700;letter-spacing:.1em;font-size:12px;text-transform:uppercase;cursor:pointer;flex:0 0 auto}
-  #send:disabled{opacity:.4}
-
-  /* ---- settings drawer ---- */
-  #panel{display:none;position:absolute;z-index:5;top:46px;right:10px;width:min(90vw,320px);
-    background:rgba(8,18,34,.97);border:1px solid var(--line);border-radius:12px;padding:14px;gap:12px;
-    box-shadow:0 20px 60px rgba(0,0,0,.6)}
+  html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;overscroll-behavior:none}
+  #app{display:flex;flex-direction:column;height:100dvh;max-width:720px;margin:0 auto}
+  header{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,#101217,#0a0b0d)}
+  .ava{width:42px;height:42px;border-radius:50%;object-fit:cover;border:1.5px solid var(--gold);
+    background:#0e1014;flex:0 0 auto}
+  .brand{line-height:1.05}
+  .brand b{font-size:19px;letter-spacing:.14em;color:var(--gold)}
+  .brand small{display:block;color:var(--dim);font-size:11px;letter-spacing:.06em;margin-top:2px}
+  .gear{margin-left:auto;background:none;border:1px solid var(--line);color:var(--dim);
+    border-radius:9px;padding:7px 10px;font-size:13px;cursor:pointer}
+  #panel{display:none;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--panel);gap:12px}
   #panel.open{display:flex;flex-direction:column}
   .row{display:flex;flex-direction:column;gap:6px}
-  .row label{font-size:10px;letter-spacing:.14em;color:var(--dim);text-transform:uppercase}
-  select,textarea{background:#0a1628;border:1px solid var(--line);color:var(--ice);border-radius:9px;padding:9px;font:inherit;font-size:13px;width:100%}
-  .btn{background:#0a1628;border:1px solid var(--line);color:var(--ice);border-radius:9px;padding:9px 12px;font:inherit;font-size:12px;cursor:pointer}
-  .btn.go{border-color:var(--cyan);color:var(--cyan)}
-  .frow{display:flex;gap:8px;flex-wrap:wrap}
-
-  @keyframes spin{to{transform:rotate(360deg)}}
-  @keyframes breathe{0%,100%{opacity:.4;transform:scale(.9)}50%{opacity:1;transform:scale(1.1)}}
-  @keyframes flare{0%,100%{opacity:.6}50%{opacity:1}}
-  @keyframes blink{0%,92%,100%{transform:scaleY(1)}95%{transform:scaleY(.1)}}
-  @media (prefers-reduced-motion:reduce){*{animation:none!important}}
+  .row label{font-size:11px;letter-spacing:.08em;color:var(--dim);text-transform:uppercase}
+  select,textarea,input[type=text]{background:var(--panel2);border:1px solid var(--line);color:var(--text);
+    border-radius:9px;padding:10px;font-size:14px;font-family:inherit;width:100%;resize:vertical}
+  .face-row{display:flex;gap:8px;align-items:center}
+  .btn{background:var(--panel2);border:1px solid var(--line);color:var(--text);border-radius:9px;
+    padding:9px 12px;font-size:13px;cursor:pointer}
+  .btn.gold{border-color:var(--gold);color:var(--gold)}
+  #log{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+  .msg{display:flex;gap:10px;max-width:100%}
+  .msg .bub{padding:11px 14px;border-radius:14px;font-size:15px;line-height:1.5;white-space:pre-wrap;word-wrap:break-word}
+  .msg.teig .bub{background:var(--panel);border:1px solid var(--line);border-top-left-radius:4px}
+  .msg.teig .mini{width:28px;height:28px;border-radius:50%;object-fit:cover;border:1px solid var(--gold);flex:0 0 auto;background:#0e1014}
+  .msg.me{justify-content:flex-end}
+  .msg.me .bub{background:var(--user);border:1px solid #273340;border-top-right-radius:4px}
+  .err{color:#ff7a7a;font-size:13px;border:1px solid #3a2222;background:#1a1012;border-radius:10px;padding:10px 12px}
+  .dots{color:var(--green);font-size:14px}
+  footer{border-top:1px solid var(--line);padding:10px 12px;display:flex;gap:9px;align-items:flex-end;background:#0c0e12}
+  #in{flex:1;max-height:140px;min-height:44px;line-height:1.4}
+  #send{background:var(--gold);color:#120f00;border:none;border-radius:11px;padding:0 16px;height:44px;
+    font-weight:700;font-size:15px;cursor:pointer;flex:0 0 auto}
+  #send:disabled{opacity:.45}
+  .hint{color:var(--dim);font-size:12px;text-align:center;padding:4px 16px 0}
+  a{color:var(--green)}
 </style>
+<link rel="stylesheet" href="console.css">
 </head>
 <body>
-<div id="bg"></div>
-<div id="grid"></div>
-
 <div id="app">
-  <div class="bar">
-    <span><span class="dot"></span><b>TEIG</b></span>
-    <span class="live">AI CORE</span>
-    <span class="right">
-      <span id="clock">--:--</span>
-      <button class="gear" id="gear">SYS</button>
-    </span>
-  </div>
+  <div class="projection" aria-hidden="true"></div>
+  <header>
+    <img id="avatar" class="ava" alt="Teig" />
+    <div class="brand"><b>TEIG</b><small>VNC HQ · YOUR RIGHT HAND</small></div>
+    <button aria-label="Settings" class="gear" id="gear">⚙︎</button>
+  </header>
 
   <div id="panel">
     <div class="row">
-      <label>Core model</label>
+      <label>Teig's brain (model)</label>
       <select id="model"></select>
     </div>
     <div class="row">
-      <label>Memory — what Teig keeps on you</label>
-      <textarea id="memory" rows="3" placeholder="Facts Teig should always hold..."></textarea>
-    </div>
-    <div class="frow">
-      <button class="btn go" id="saveSettings">Save</button>
-      <button class="btn" id="clearChat">Clear comms</button>
-    </div>
-    <div id="hint" style="font-size:10px;letter-spacing:.1em;color:var(--dim)"></div>
-  </div>
-
-  <div id="core">
-    <div class="stage">
-      <div class="rings">
-        <div class="ring r1"></div>
-        <div class="ring r2"></div>
-        <div class="ring r3"></div>
+      <label>Teig's face (Frack)</label>
+      <div class="face-row">
+        <button class="btn" id="pickFace">Upload image</button>
+        <button class="btn" id="clearFace">Reset</button>
+        <input type="file" id="faceFile" accept="image/*" style="display:none" />
       </div>
-      <svg class="bust" viewBox="0 0 300 340" aria-label="Teig">
-        <defs>
-          <linearGradient id="fillG" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0" stop-color="rgba(53,227,255,.22)"/>
-            <stop offset="1" stop-color="rgba(43,140,255,.04)"/>
-          </linearGradient>
-          <filter id="glow" x="-80%" y="-80%" width="260%" height="260%">
-            <feGaussianBlur stdDeviation="3.2" result="b"/>
-            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
-          </filter>
-          <clipPath id="bustClip">
-            <path d="M150 34 C110 34 92 64 92 102 C92 128 100 150 118 164 C96 174 70 188 56 214 C44 236 40 274 40 306 L260 306 C260 274 256 236 244 214 C230 188 204 174 182 164 C200 150 208 128 208 102 C208 64 190 34 150 34 Z"/>
-          </clipPath>
-        </defs>
-
-        <!-- silhouette: head + shoulders -->
-        <path class="silh" d="M150 34 C110 34 92 64 92 102 C92 128 100 150 118 164 C96 174 70 188 56 214 C44 236 40 274 40 306 L260 306 C260 274 256 236 244 214 C230 188 204 174 182 164 C200 150 208 128 208 102 C208 64 190 34 150 34 Z"/>
-
-        <!-- inner circuitry (clipped to bust) -->
-        <g clip-path="url(#bustClip)">
-          <polyline class="trace" points="150,44 150,96"/>
-          <polyline class="trace" points="110,70 124,70 124,92 150,92"/>
-          <polyline class="trace" points="190,70 176,70 176,92 150,92"/>
-          <polyline class="trace" points="100,118 120,118 130,130"/>
-          <polyline class="trace" points="200,118 180,118 170,130"/>
-          <polyline class="trace" points="150,120 150,150 130,170 90,196"/>
-          <polyline class="trace" points="150,150 170,170 210,196"/>
-          <polyline class="trace" points="70,230 110,230 130,250 170,250 190,230 230,230"/>
-          <polyline class="trace" points="110,230 110,300"/>
-          <polyline class="trace" points="190,230 190,300"/>
-          <circle class="node" cx="150" cy="92" r="3"/>
-          <circle class="node" cx="124" cy="70" r="2.4"/>
-          <circle class="node" cx="176" cy="70" r="2.4"/>
-          <circle class="node" cx="130" cy="130" r="2.4"/>
-          <circle class="node" cx="170" cy="130" r="2.4"/>
-          <circle class="node" cx="150" cy="150" r="3"/>
-          <circle class="node" cx="130" cy="250" r="2.6"/>
-          <circle class="node" cx="170" cy="250" r="2.6"/>
-          <!-- vertical scan sweep -->
-          <line class="scan" x1="40" y1="0" x2="260" y2="0">
-            <animate attributeName="y1" values="40;300;40" dur="5.5s" repeatCount="indefinite"/>
-            <animate attributeName="y2" values="40;300;40" dur="5.5s" repeatCount="indefinite"/>
-            <animate attributeName="opacity" values="0;.85;0" dur="5.5s" repeatCount="indefinite"/>
-          </line>
-        </g>
-
-        <!-- eyes -->
-        <g id="eyes" style="transform-origin:150px 108px;animation:blink 6s infinite">
-          <ellipse class="eye" cx="128" cy="108" rx="9" ry="5"/>
-          <ellipse class="eye" cx="172" cy="108" rx="9" ry="5"/>
-        </g>
-      </svg>
-      <div class="corelabel">CORE <span id="coreState">ONLINE</span> · VNC HQ</div>
+    </div>
+    <div class="row">
+      <label>What Teig remembers about you</label>
+      <textarea id="memory" rows="3" placeholder="Facts you want Teig to always keep in mind..."></textarea>
+    </div>
+    <div class="face-row">
+      <button class="btn gold" id="saveSettings">Save</button>
+      <button class="btn" id="clearChat">Clear chat</button>
     </div>
   </div>
-
-  <div class="strip" id="strip"></div>
 
   <div id="log"></div>
+  <div class="hint" id="hint"></div>
 
   <footer>
-    <div class="micwrap">
-      <span class="pulse"></span>
-      <textarea id="in" rows="1" placeholder="Talk to Teig..."></textarea>
-    </div>
+    <textarea id="in" placeholder="Talk to Teig..." rows="1"></textarea>
     <button id="send">Send</button>
   </footer>
 </div>
 
 <script>
-const $=(s)=>document.querySelector(s);
-const log=$("#log"), input=$("#in"), sendBtn=$("#send"), core=$("#core"), coreState=$("#coreState");
+const $ = (s)=>document.querySelector(s);
+const log = $("#log"), input = $("#in"), sendBtn = $("#send");
+const DEFAULT_FACE = "data:image/svg+xml;utf8," + encodeURIComponent(
+  '<svg xmlns="http://www.w3.org/2000/svg" width="80" height="80"><rect width="80" height="80" fill="#0e1014"/>'+
+  '<circle cx="40" cy="30" r="15" fill="#1b2026"/><rect x="18" y="48" width="44" height="30" rx="14" fill="#1b2026"/>'+
+  '<circle cx="40" cy="30" r="15" fill="none" stroke="#d8b45a" stroke-width="1.5"/>'+
+  '<text x="40" y="35" font-size="13" fill="#46e08a" text-anchor="middle" font-family="sans-serif">T</text></svg>'
+);
 
-let state={
-  model:localStorage.getItem("teig_model")||"",
-  memory:localStorage.getItem("teig_memory")||"",
-  history:JSON.parse(localStorage.getItem("teig_history")||"[]"),
+let state = {
+  model: localStorage.getItem("teig_model") || "",
+  memory: localStorage.getItem("teig_memory") || "",
+  face: localStorage.getItem("teig_face") || DEFAULT_FACE,
+  history: JSON.parse(localStorage.getItem("teig_history") || "[]"),
 };
+
+function applyFace(){ $("#avatar").src = state.face; }
 function save(){
-  localStorage.setItem("teig_model",state.model);
-  localStorage.setItem("teig_memory",state.memory);
-  localStorage.setItem("teig_history",JSON.stringify(state.history.slice(-40)));
+  localStorage.setItem("teig_model", state.model);
+  localStorage.setItem("teig_memory", state.memory);
+  localStorage.setItem("teig_face", state.face);
+  localStorage.setItem("teig_history", JSON.stringify(state.history.slice(-40)));
 }
 
-// clock
-function tick(){const d=new Date();$("#clock").textContent=d.toLocaleTimeString([],{hour:"2-digit",minute:"2-digit"});}
-tick(); setInterval(tick,15000);
-
-// ambient readout strip
-function renderStrip(){
-  const cells=[
-    {k:"Status",v:"OPTIMAL",sm:true},
-    {k:"Ventures",v:"20+"},
-    {k:"Core",v:"OpenRouter",sm:true},
-    {k:"Comms",v:state.history.length},
-    {k:"Mode",v:"PARTNER",sm:true},
-  ];
-  $("#strip").innerHTML=cells.map(c=>`<div class="cell"><div class="k">${c.k}</div><div class="v ${c.sm?'sm':''}">${c.v}</div></div>`).join("");
+function bubble(role, text){
+  const wrap = document.createElement("div");
+  wrap.className = "msg " + (role === "user" ? "me" : "teig");
+  if(role !== "user"){
+    const m = document.createElement("img"); m.className="mini"; m.src=state.face; wrap.appendChild(m);
+  }
+  const b = document.createElement("div"); b.className="bub"; b.textContent=text; wrap.appendChild(b);
+  log.appendChild(wrap); log.scrollTop = log.scrollHeight;
+  return b;
 }
-
-function pushLine(role,text){
-  const d=document.createElement("div");
-  d.className="line "+(role==="user"?"me":"teig");
-  const who=document.createElement("span"); who.className="who";
-  who.textContent = role==="user" ? "YOU" : "◉ TEIG";
-  const body=document.createElement("span"); body.textContent=text;
-  d.appendChild(who); d.appendChild(body);
+function errLine(text){
+  const d=document.createElement("div"); d.className="err"; d.textContent=text;
   log.appendChild(d); log.scrollTop=log.scrollHeight;
 }
-function errLine(t){const d=document.createElement("div");d.className="err";d.textContent=t;log.appendChild(d);log.scrollTop=log.scrollHeight;}
 
 function render(){
   log.innerHTML="";
   if(!state.history.length){
-    pushLine("assistant","Core's live. Teig, standing watch over VNC HQ. You got an empire backed up and it's late — so let's not waste it. What are we moving first?");
-  } else state.history.forEach(m=>pushLine(m.role,m.content));
-  renderStrip();
+    bubble("assistant","Teig, reporting. What are we knocking out — and don't say 'nothing,' you got a whole empire backed up. Where we starting?");
+  } else {
+    state.history.forEach(m=>bubble(m.role, m.content));
+  }
 }
 
 async function loadModels(){
-  const sel=$("#model"); let models=[];
-  try{const r=await fetch("/api/models");const j=await r.json();models=j.models||[];}catch(e){}
+  const sel = $("#model");
+  let models = [];
+  try{
+    const r = await fetch("/api/models");
+    const j = await r.json();
+    models = j.models || [];
+  }catch(e){}
   if(!models.length){
-    models=[
-      {id:"meta-llama/llama-3.3-70b-instruct:free",name:"Llama 3.3 70B (free)",free:true},
-      {id:"deepseek/deepseek-chat-v3-0324:free",name:"DeepSeek V3 (free)",free:true},
-      {id:"anthropic/claude-3.5-sonnet",name:"Claude 3.5 Sonnet",free:false},
-      {id:"openai/gpt-4o",name:"GPT-4o",free:false},
+    models = [
+      {id:"meta-llama/llama-3.3-70b-instruct:free", name:"Llama 3.3 70B (free)", free:true},
+      {id:"deepseek/deepseek-chat-v3-0324:free", name:"DeepSeek V3 (free)", free:true},
+      {id:"anthropic/claude-3.5-sonnet", name:"Claude 3.5 Sonnet", free:false},
+      {id:"openai/gpt-4o", name:"GPT-4o", free:false},
     ];
   }
-  models.sort((a,b)=>(b.free?1:0)-(a.free?1:0)||a.name.localeCompare(b.name));
+  // free first, then the rest
+  models.sort((a,b)=> (b.free?1:0)-(a.free?1:0) || a.name.localeCompare(b.name));
   sel.innerHTML="";
-  models.forEach(m=>{const o=document.createElement("option");o.value=m.id;o.textContent=(m.free?"● ":"◇ ")+m.name;sel.appendChild(o);});
-  if(!state.model){const f=models.find(m=>m.free);state.model=f?f.id:(models[0]&&models[0].id)||"";}
-  sel.value=state.model;
-  $("#hint").textContent="● free · ◇ paid · running on your OpenRouter key";
-}
-
-function setThinking(on){
-  core.classList.toggle("think",on);
-  coreState.textContent=on?"PROCESSING":"ONLINE";
-  core.classList.toggle("min", on? false : core.classList.contains("min"));
+  models.forEach(m=>{
+    const o=document.createElement("option");
+    o.value=m.id; o.textContent=(m.free?"● ":"◇ ")+m.name;
+    sel.appendChild(o);
+  });
+  if(!state.model){
+    const firstFree = models.find(m=>m.free);
+    state.model = firstFree ? firstFree.id : (models[0]&&models[0].id) || "";
+  }
+  sel.value = state.model;
+  $("#hint").innerHTML = "● = free · ◇ = paid · running on your OpenRouter key";
 }
 
 async function send(){
-  const text=input.value.trim(); if(!text) return;
-  input.value=""; input.style.height="26px";
-  core.classList.add("min");
-  state.history.push({role:"user",content:text}); pushLine("user",text); save(); renderStrip();
-  sendBtn.disabled=true; setThinking(true);
-  const t=document.createElement("div"); t.className="think"; t.textContent="Teig's on it…"; log.appendChild(t); log.scrollTop=log.scrollHeight;
+  const text = input.value.trim();
+  if(!text) return;
+  input.value=""; input.style.height="44px";
+  state.history.push({role:"user", content:text});
+  bubble("user", text); save();
+  sendBtn.disabled=true;
+  const thinking = bubble("assistant","…"); thinking.className="bub dots";
+  thinking.textContent="Teig's on it…";
   try{
-    const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({messages:state.history.slice(-20),model:state.model,memory:state.memory})});
-    const j=await r.json(); t.remove();
-    if(!r.ok){errLine("Core hit a wall: "+(j.error||("error "+r.status))+" — open SYS and pick another model.");}
-    else{state.history.push({role:"assistant",content:j.reply});pushLine("assistant",j.reply);save();renderStrip();}
-  }catch(e){t.remove();errLine("Couldn't reach the core: "+e.message);}
-  setThinking(false); sendBtn.disabled=false;
+    const r = await fetch("/api/chat",{
+      method:"POST", headers:{"Content-Type":"application/json"},
+      body: JSON.stringify({
+        messages: state.history.slice(-20),
+        model: state.model,
+        memory: state.memory
+      })
+    });
+    const j = await r.json();
+    thinking.parentElement.remove();
+    if(!r.ok){ errLine("Teig hit a wall: " + (j.error||("error "+r.status)) + "  — try another model in ⚙︎"); sendBtn.disabled=false; return; }
+    state.history.push({role:"assistant", content:j.reply});
+    bubble("assistant", j.reply); save();
+  }catch(e){
+    thinking.parentElement.remove();
+    errLine("Couldn't reach Teig: " + e.message);
+  }
+  sendBtn.disabled=false;
 }
 
-// wiring
+// --- wiring ---
 $("#gear").onclick=()=>$("#panel").classList.toggle("open");
-$("#saveSettings").onclick=()=>{state.model=$("#model").value;state.memory=$("#memory").value;save();$("#panel").classList.remove("open");};
-$("#clearChat").onclick=()=>{state.history=[];save();render();core.classList.remove("min");};
-input.addEventListener("input",()=>{input.style.height="26px";input.style.height=Math.min(input.scrollHeight,120)+"px";});
-input.addEventListener("keydown",(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();send();}});
+$("#saveSettings").onclick=()=>{
+  state.model=$("#model").value; state.memory=$("#memory").value; save();
+  $("#panel").classList.remove("open");
+};
+$("#clearChat").onclick=()=>{ state.history=[]; save(); render(); };
+$("#pickFace").onclick=()=>$("#faceFile").click();
+$("#clearFace").onclick=()=>{ state.face=DEFAULT_FACE; applyFace(); save(); };
+$("#faceFile").onchange=(e)=>{
+  const f=e.target.files[0]; if(!f) return;
+  const rd=new FileReader(); rd.onload=()=>{ state.face=rd.result; applyFace(); save(); }; rd.readAsDataURL(f);
+};
+input.addEventListener("input",()=>{ input.style.height="44px"; input.style.height=Math.min(input.scrollHeight,140)+"px"; });
+input.addEventListener("keydown",(e)=>{ if(e.key==="Enter" && !e.shiftKey){ e.preventDefault(); send(); }});
 sendBtn.onclick=send;
-$("#memory").value=state.memory;
 
-render(); loadModels();
+$("#memory").value=state.memory;
+applyFace(); render(); loadModels();
 </script>
 </body>
 </html>
