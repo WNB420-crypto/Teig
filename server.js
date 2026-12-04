@@ -93,6 +93,37 @@ app.post("/api/chat", async (req, res) => {
   }
 });
 
+// Teig's custom voice (OpenAI TTS, server-side key)
+app.post("/api/tts", async (req, res) => {
+  const key = process.env.OPENAI_API_KEY || "";
+  if (!key) return res.status(500).json({ error: "No OpenAI key set on the server." });
+  const text = String((req.body && req.body.text) || "").slice(0, 1200);
+  if (!text) return res.status(400).json({ error: "No text." });
+  const instructions = "You are Teig: a blunt, witty, confident New Orleans business partner. Warm but no-nonsense, a little sly and dry. Grounded, direct, natural pace.";
+  async function call(model, withInstr) {
+    const body = { model, voice: "onyx", input: text, response_format: "mp3" };
+    if (withInstr) body.instructions = instructions;
+    return fetch("https://api.openai.com/v1/audio/speech", {
+      method: "POST",
+      headers: { Authorization: "Bearer " + key, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+  }
+  try {
+    let r = await call("gpt-4o-mini-tts", true);
+    if (!r.ok) r = await call("tts-1", false);
+    if (!r.ok) {
+      const t = await r.text();
+      return res.status(r.status).json({ error: (t || "").slice(0, 300) || ("tts error " + r.status) });
+    }
+    const buf = Buffer.from(await r.arrayBuffer());
+    res.setHeader("Content-Type", "audio/mpeg");
+    res.send(buf);
+  } catch (err) {
+    res.status(500).json({ error: String(err.message || err) });
+  }
+});
+
 app.get("/", (req, res) => {
   res.sendFile(path.join(__dirname, "public", "index.html"));
 });
