@@ -74,6 +74,11 @@
   .eq i:nth-child(11){animation-delay:.15s}.eq i:nth-child(12){animation-delay:.37s}.eq i:nth-child(13){animation-delay:.09s}
   .eq i:nth-child(14){animation-delay:.25s}
 
+  .mouth{position:absolute;left:50%;top:60%;width:26%;height:12%;transform:translate(-50%,-50%);pointer-events:none;z-index:2;
+    border-radius:50%;mix-blend-mode:screen;opacity:0;transition:opacity .12s linear;
+    background:radial-gradient(closest-side,rgba(125,246,250,.65),transparent 75%)}
+  .voice{background:none;border:1px solid var(--line);color:var(--cyan);border-radius:7px;padding:5px 8px;font-size:14px;cursor:pointer;line-height:1}
+
   /* reactive while speaking */
   #deck.speaking .portrait{animation-duration:6s;filter:saturate(1.32) contrast(1.07) brightness(1.12)}
   #deck.speaking .portrait::after{animation-duration:.9s;background:radial-gradient(44% 29% at 50% 34%,rgba(128,248,252,.58),transparent 72%)}
@@ -84,6 +89,11 @@
   #deck.speaking .glyph{animation:spin 6s linear infinite,glow 1.3s ease-in-out infinite}
   #deck.speaking .eq i{animation-duration:.42s;background:linear-gradient(var(--ice),var(--cyan))}
   #deck.speaking .status b{color:var(--ice)}
+  #deck.talking .portrait{filter:saturate(1.34) contrast(1.08) brightness(1.14)}
+  #deck.talking .portrait::after{animation-duration:.8s;background:radial-gradient(44% 29% at 50% 34%,rgba(128,248,252,.6),transparent 72%)}
+  #deck.talking .base{background:linear-gradient(0deg,rgba(120,240,250,.34),transparent)}
+  #deck.talking .radar{opacity:.85;animation-duration:3s}
+  #deck.talking .glyph{animation:spin 5s linear infinite,glow 1.1s ease-in-out infinite}
 
   /* readout strip */
   .strip{display:flex;gap:8px;padding:9px 13px;overflow-x:auto;border-bottom:1px solid var(--line);scrollbar-width:none}
@@ -150,7 +160,7 @@
   <div class="top">
     <img id="glyph" class="glyph" alt="" />
     <div class="wm"><b>TEIG</b><small>VNC HQ · AI CORE</small></div>
-    <div class="r"><span id="clock">--:--</span><button class="sys" id="sys">SYS</button></div>
+    <div class="r"><span id="clock">--:--</span><button class="voice" id="voice" title="Voice">🔊</button><button class="sys" id="sys">SYS</button></div>
   </div>
 
   <div id="panel">
@@ -166,6 +176,7 @@
     <div class="holo"></div>
     <div class="scan"></div>
     <div class="base"></div>
+    <div class="mouth"></div>
     <div class="aura"></div>
     <div class="frame"></div>
     <div class="hud tl"><span class="k">STATUS</span> OPTIMAL</div>
@@ -236,6 +247,7 @@ async function loadModels(){
 
 async function send(){
   const text=input.value.trim();if(!text)return;
+  warm();
   input.value="";input.style.height="24px";
   state.history.push({role:"user",content:text});pushLine("user",text);save();renderStrip();
   sendBtn.disabled=true;deck.classList.add("speaking");stateEl.textContent="PROCESSING";
@@ -244,10 +256,31 @@ async function send(){
     const r=await fetch("/api/chat",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({messages:state.history.slice(-20),model:state.model,memory:state.memory})});
     const j=await r.json();t.remove();
     if(!r.ok){errLine("Core hit a wall: "+(j.error||("error "+r.status))+" — open SYS and pick another model.");}
-    else{state.history.push({role:"assistant",content:j.reply});pushLine("assistant",j.reply);save();renderStrip();}
+    else{state.history.push({role:"assistant",content:j.reply});pushLine("assistant",j.reply);save();renderStrip();speak(j.reply);}
   }catch(e){t.remove();errLine("Couldn't reach the core: "+e.message);}
   deck.classList.remove("speaking");stateEl.textContent="ONLINE";sendBtn.disabled=false;
 }
+
+// ---- Tier 0: voice + talking face ----
+let voiceOn=localStorage.getItem("teig_voice")!=="0";
+let voiceReady=false,pickedVoice=null,talkTimer=null;
+const voiceBtn=$("#voice");
+function syncVoiceBtn(){voiceBtn.textContent=voiceOn?"🔊":"🔇";}
+function pickVoice(){if(!("speechSynthesis"in window))return;const vs=speechSynthesis.getVoices()||[];const en=vs.filter(v=>/^en/i.test(v.lang));
+  pickedVoice=en.find(v=>/daniel|arthur|oliver|aaron|fred|male|uk english male/i.test(v.name))||en[0]||vs[0]||null;}
+function warm(){if(voiceReady||!("speechSynthesis"in window))return;try{const u=new SpeechSynthesisUtterance(" ");u.volume=0;speechSynthesis.speak(u);voiceReady=true;}catch(e){}}
+function startTalking(){deck.classList.add("talking");stateEl.textContent="SPEAKING";const bars=[...document.querySelectorAll(".eq i")],m=$(".mouth");
+  talkTimer=setInterval(()=>{if(m){m.style.opacity=(.35+Math.random()*.6).toFixed(2);m.style.transform="translate(-50%,-50%) scale("+(.85+Math.random()*.5).toFixed(2)+")";}
+    bars.forEach(b=>b.style.transform="scaleY("+(.28+Math.random()*.72).toFixed(2)+")");},110);}
+function stopTalking(){if(talkTimer){clearInterval(talkTimer);talkTimer=null;}deck.classList.remove("talking");stateEl.textContent="ONLINE";
+  const m=$(".mouth");if(m){m.style.opacity="";m.style.transform="";}document.querySelectorAll(".eq i").forEach(b=>b.style.transform="");}
+function speak(text){if(!voiceOn||!("speechSynthesis"in window))return;try{speechSynthesis.cancel();if(!pickedVoice)pickVoice();
+  const u=new SpeechSynthesisUtterance(String(text).slice(0,700));if(pickedVoice)u.voice=pickedVoice;u.rate=1.03;u.pitch=.88;
+  u.onstart=startTalking;u.onend=stopTalking;u.onerror=stopTalking;speechSynthesis.speak(u);}catch(e){}}
+if("speechSynthesis"in window){try{speechSynthesis.onvoiceschanged=pickVoice;}catch(e){}pickVoice();}
+document.addEventListener("pointerdown",warm,{once:true});
+voiceBtn.onclick=()=>{voiceOn=!voiceOn;localStorage.setItem("teig_voice",voiceOn?"1":"0");syncVoiceBtn();warm();if(!voiceOn&&"speechSynthesis"in window)speechSynthesis.cancel();};
+syncVoiceBtn();
 
 $("#sys").onclick=()=>$("#panel").classList.toggle("open");
 $("#saveSettings").onclick=()=>{state.model=$("#model").value;state.memory=$("#memory").value;save();$("#panel").classList.remove("open");};
