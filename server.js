@@ -73,21 +73,29 @@ app.post("/api/chat", async (req, res) => {
     const sys = memory && memory.trim()
       ? TEIG_SYSTEM + "\n\nWHAT YOU'VE LEARNED ABOUT CRAIG (he told you to remember this):\n" + memory.trim()
       : TEIG_SYSTEM;
-    const payload = {
-      model: model || "meta-llama/llama-3.3-70b-instruct:free",
-      messages: [{ role: "system", content: sys }, ...messages],
-    };
-    const r = await orFetch("/chat/completions", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
-    const j = await r.json();
-    if (!r.ok) {
-      const msg = (j && j.error && (j.error.message || j.error)) || ("OpenRouter error " + r.status);
-      return res.status(r.status).json({ error: String(msg) });
+    const requested = model || "meta-llama/llama-3.3-70b-instruct:free";
+    const fallbacks = [
+      "deepseek/deepseek-chat-v3-0324:free",
+      "meta-llama/llama-3.3-70b-instruct:free",
+      "google/gemini-2.0-flash-exp:free",
+      "qwen/qwen-2.5-72b-instruct:free",
+    ];
+    const tryList = [requested, ...fallbacks.filter((m) => m !== requested)];
+    const msgs = [{ role: "system", content: sys }, ...messages];
+    let lastErr = "";
+    for (const m of tryList) {
+      try {
+        const r = await orFetch("/chat/completions", { method: "POST", body: JSON.stringify({ model: m, messages: msgs }) });
+        const j = await r.json();
+        if (r.ok && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) {
+          return res.json({ reply: j.choices[0].message.content, model: m });
+        }
+        lastErr = (j && j.error && (j.error.message || j.error)) || ("error " + r.status);
+      } catch (e) {
+        lastErr = String(e.message || e);
+      }
     }
-    const reply = j.choices && j.choices[0] && j.choices[0].message ? j.choices[0].message.content : "";
-    res.json({ reply: reply || "(Teig got an empty response — try another model.)" });
+    return res.status(502).json({ error: "Every model's busy right now — " + String(lastErr).slice(0, 160) });
   } catch (err) {
     res.status(err.status || 500).json({ error: String(err.message || err) });
   }
