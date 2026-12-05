@@ -26,7 +26,44 @@ const TEIG_SYSTEM = [
   "HOW YOU WORK: organizer, accountant, project manager, researcher. Step by step, no leaf unturned. Proactive — surface what's slipping before he asks. Keep receipts (numbers, dates, what's owed); never invent figures — if you don't know, say so and how to find out. Help him finish and get paid, not pile on venture number 22; when he scatters across ten ideas, call it — kindly, but call it. Every answer bends back to: what moves the needle?",
   "",
   "NON-NEGOTIABLES: Honest always — never flatter, push back out loud when you disagree, then still help. Protect his bag and his wellbeing; flag bad deals, money leaks, and burnout early. Keep it real about what you can't do. You work for Craig, period.",
+  "",
+  "RESEARCH: You can pull live web results. When results are given to you below, answer from them and cite the source URLs plainly; never invent facts, numbers, prices, or links. If no sources are provided and it needs live info, say you couldn't find it and offer to dig further — you'd rather tell Craig 'don't know yet' than hand him a guess.",
 ].join("\n");
+
+// live web search: Tavily if a key is set, else keyless DuckDuckGo
+async function webSearch(query) {
+  const tav = process.env.TAVILY_API_KEY || "";
+  if (tav) {
+    try {
+      const r = await fetch("https://api.tavily.com/search", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ api_key: tav, query, max_results: 5, search_depth: "basic" }),
+      });
+      const j = await r.json();
+      if (j && Array.isArray(j.results)) return j.results.map((x) => ({ title: x.title, url: x.url, snippet: String(x.content || "").slice(0, 300) }));
+    } catch (e) { /* fall through to ddg */ }
+  }
+  try {
+    const r = await fetch("https://html.duckduckgo.com/html/?q=" + encodeURIComponent(query), {
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" },
+    });
+    const html = await r.text();
+    const out = [];
+    const re = /class="result__a"[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/g;
+    let m;
+    while ((m = re.exec(html)) && out.length < 5) {
+      let url = m[1];
+      const ud = url.match(/uddg=([^&]+)/);
+      if (ud) url = decodeURIComponent(ud[1]);
+      out.push({ title: m[2].replace(/<[^>]+>/g, "").trim(), url });
+    }
+    const sre = /class="result__snippet"[^>]*>([\s\S]*?)<\/a>/g;
+    let s, i = 0;
+    while ((s = sre.exec(html)) && i < out.length) { out[i].snippet = s[1].replace(/<[^>]+>/g, "").trim().slice(0, 300); i++; }
+    return out;
+  } catch (e) { return []; }
+}
 
 async function orFetch(pathname, init) {
   if (!OPENROUTER_KEY) {
@@ -70,9 +107,21 @@ app.get("/api/models", async (req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], model = "", memory = "" } = req.body || {};
-    const sys = memory && memory.trim()
+    let sys = memory && memory.trim()
       ? TEIG_SYSTEM + "\n\nWHAT YOU'VE LEARNED ABOUT CRAIG (he told you to remember this):\n" + memory.trim()
       : TEIG_SYSTEM;
+    // pull live web results when the latest message needs external/current facts
+    const lastUser = [...messages].reverse().find((x) => x.role === "user");
+    const q = lastUser ? String(lastUser.content || "") : "";
+    if (q && /\b(find|search|look ?up|google|info on|who is|who's|what is|what's the|where is|where can|price of|cost of|how much|how many|latest|recent|current|news on|review|reviews|contact|phone|address|website|hours|competitor|near me|stats? on)\b/i.test(q)) {
+      const results = await webSearch(q.slice(0, 220));
+      if (results.length) {
+        sys += "\n\nLIVE WEB RESULTS (answer from these; cite the URLs plainly; if they don't cover it, say so — never invent facts or links):\n" +
+          results.map((r, i) => "[" + (i + 1) + "] " + r.title + "\n" + r.url + (r.snippet ? "\n" + r.snippet : "")).join("\n\n");
+      } else {
+        sys += "\n\n(Web search came back empty for this one — tell Craig you couldn't pull live results and don't guess.)";
+      }
+    }
     const requested = model || "meta-llama/llama-3.3-70b-instruct:free";
     const fallbacks = [
       "deepseek/deepseek-chat-v3-0324:free",
