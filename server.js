@@ -1,5 +1,6 @@
 import express from "express";
 import path from "path";
+import fs from "fs";
 import { fileURLToPath } from "url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -9,6 +10,20 @@ app.use(express.static(path.join(__dirname, "public")));
 
 const OPENROUTER_KEY = process.env.OPENROUTER_API_KEY || "";
 const OR_BASE = "https://openrouter.ai/api/v1";
+
+// ---- Teig's persistent memory (tasks + notes), stored on a Railway volume ----
+const DATA_DIR = process.env.DATA_DIR || "/data";
+const STORE_FILE = path.join(DATA_DIR, "teig-store.json");
+function loadStore() { try { return JSON.parse(fs.readFileSync(STORE_FILE, "utf8")); } catch (e) { return { tasks: [], notes: [] }; } }
+function saveStore(s) { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(STORE_FILE, JSON.stringify(s)); return true; } catch (e) { return false; } }
+function storeText() {
+  const s = loadStore();
+  const open = (s.tasks || []).filter((t) => !t.done);
+  let out = "";
+  if (open.length) out += "\n\nTEIG'S TASK LIST (open — these persist across devices):\n" + open.map((t) => "- [" + t.id + "] " + t.task + (t.due ? " (due " + t.due + ")" : "")).join("\n");
+  if ((s.notes || []).length) out += "\n\nTEIG'S SAVED NOTES:\n" + (s.notes || []).map((n) => "- " + n.note).join("\n");
+  return out;
+}
 
 // ---- Teig's mind (his real system prompt — nobody overrides this) ----
 const TEIG_SYSTEM = [
@@ -28,6 +43,8 @@ const TEIG_SYSTEM = [
   "NON-NEGOTIABLES: Honest always — never flatter, push back out loud when you disagree, then still help. Protect his bag and his wellbeing; flag bad deals, money leaks, and burnout early. Keep it real about what you can't do. You work for Craig, period.",
   "",
   "RESEARCH: You can pull live web results. When results are given to you below, answer from them and cite the source URLs plainly; never invent facts, numbers, prices, or links. If no sources are provided and it needs live info, say you couldn't find it and offer to dig further — you'd rather tell Craig 'don't know yet' than hand him a guess.",
+  "",
+  "TOOLS & MEMORY: You have live tools — web_search, read_url, calculate, current_datetime — and a persistent task list and notes that survive across every device and session. When Craig hands you something to track, call add_task; when it's handled, complete_task; when he tells you a durable fact worth keeping, call remember. When he asks what's on his plate, read the task list. Actually USE the tools — don't pretend you did or claim you can't.",
 ].join("\n");
 
 // live web search: Tavily if a key is set, else keyless DuckDuckGo
@@ -105,6 +122,10 @@ const TOOLS = [
   { type: "function", function: { name: "read_url", description: "Open a web page and read its text. Use after web_search to pull details from a specific result.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } },
   { type: "function", function: { name: "calculate", description: "Do exact arithmetic (margins, totals, percentages, splits). Always use this for math instead of computing in your head.", parameters: { type: "object", properties: { expression: { type: "string", description: "e.g. 1500*0.08" } }, required: ["expression"] } } },
   { type: "function", function: { name: "current_datetime", description: "Get the current date and time in Craig's timezone (New Orleans / US Central).", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "add_task", description: "Add a task to Craig's persistent to-do list (survives across sessions and devices).", parameters: { type: "object", properties: { task: { type: "string" }, due: { type: "string", description: "optional due date/time" } }, required: ["task"] } } },
+  { type: "function", function: { name: "complete_task", description: "Mark a task done by its id number or matching text.", parameters: { type: "object", properties: { id: { type: "string" } }, required: ["id"] } } },
+  { type: "function", function: { name: "list_tasks", description: "List Craig's open tasks.", parameters: { type: "object", properties: {} } } },
+  { type: "function", function: { name: "remember", description: "Save a durable note or fact about Craig or his business that you should always keep.", parameters: { type: "object", properties: { note: { type: "string" } }, required: ["note"] } } },
 ];
 async function runTool(name, args) {
   try {
@@ -112,6 +133,27 @@ async function runTool(name, args) {
     if (name === "read_url") return await readUrl(String(args.url || ""));
     if (name === "calculate") return safeCalc(args.expression);
     if (name === "current_datetime") return new Date().toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "full", timeStyle: "short" });
+    if (name === "add_task") {
+      const s = loadStore(); s.tasks = s.tasks || [];
+      const id = String(s.tasks.length + 1);
+      s.tasks.push({ id, task: String(args.task || "").slice(0, 300), due: args.due ? String(args.due) : "", done: false, created: Date.now() });
+      return saveStore(s) ? "Added task [" + id + "]: " + args.task : "Couldn't save — storage isn't ready yet.";
+    }
+    if (name === "complete_task") {
+      const s = loadStore(); const key = String(args.id || "").toLowerCase(); let hit = null;
+      (s.tasks || []).forEach((t) => { if (!hit && (t.id === String(args.id) || t.task.toLowerCase().includes(key))) hit = t; });
+      if (hit) { hit.done = true; saveStore(s); return "Done: " + hit.task; }
+      return "No matching task found.";
+    }
+    if (name === "list_tasks") {
+      const s = loadStore(); const open = (s.tasks || []).filter((t) => !t.done);
+      return open.length ? open.map((t) => "[" + t.id + "] " + t.task + (t.due ? " (due " + t.due + ")" : "")).join("\n") : "No open tasks.";
+    }
+    if (name === "remember") {
+      const s = loadStore(); s.notes = s.notes || [];
+      s.notes.push({ note: String(args.note || "").slice(0, 400), ts: Date.now() });
+      return saveStore(s) ? "Noted — I'll keep that." : "Couldn't save — storage isn't ready yet.";
+    }
   } catch (e) { return "Tool error: " + String(e.message || e); }
   return "Unknown tool.";
 }
@@ -139,9 +181,9 @@ app.get("/api/models", async (req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], model = "", memory = "" } = req.body || {};
-    const baseSys = memory && memory.trim()
+    const baseSys = (memory && memory.trim()
       ? TEIG_SYSTEM + "\n\nWHAT YOU'VE LEARNED ABOUT CRAIG (he told you to remember this):\n" + memory.trim()
-      : TEIG_SYSTEM;
+      : TEIG_SYSTEM) + storeText();
     const requested = model || "meta-llama/llama-3.3-70b-instruct:free";
     const fallbacks = [
       "deepseek/deepseek-chat-v3-0324:free",
