@@ -84,6 +84,38 @@ async function orFetch(pathname, init) {
   return res;
 }
 
+async function readUrl(url) {
+  try {
+    if (!/^https?:\/\//i.test(url)) return "Invalid URL.";
+    const r = await fetch(url, { headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120 Safari/537.36" }, redirect: "follow" });
+    const ct = r.headers.get("content-type") || "";
+    if (!/text|html|json|xml/i.test(ct)) return "That link isn't a readable page (" + ct + ").";
+    let t = await r.text();
+    t = t.replace(/<script[\s\S]*?<\/script>/gi, " ").replace(/<style[\s\S]*?<\/style>/gi, " ").replace(/<[^>]+>/g, " ").replace(/&[a-z]+;/gi, " ").replace(/\s+/g, " ").trim();
+    return t.slice(0, 3500) || "(page had no readable text)";
+  } catch (e) { return "Couldn't open that page: " + String(e.message || e); }
+}
+function safeCalc(expr) {
+  const e = String(expr || "").trim();
+  if (!e || !/^[-+*/%().,\d\s]+$/.test(e)) return "Only plain arithmetic is allowed.";
+  try { const v = Function('"use strict";return (' + e.replace(/,/g, "") + ")")(); return String(v); } catch (err) { return "Couldn't compute that."; }
+}
+const TOOLS = [
+  { type: "function", function: { name: "web_search", description: "Search the live web for current facts, businesses, people, prices, or news. Returns titles, URLs, snippets.", parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] } } },
+  { type: "function", function: { name: "read_url", description: "Open a web page and read its text. Use after web_search to pull details from a specific result.", parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"] } } },
+  { type: "function", function: { name: "calculate", description: "Do exact arithmetic (margins, totals, percentages, splits). Always use this for math instead of computing in your head.", parameters: { type: "object", properties: { expression: { type: "string", description: "e.g. 1500*0.08" } }, required: ["expression"] } } },
+  { type: "function", function: { name: "current_datetime", description: "Get the current date and time in Craig's timezone (New Orleans / US Central).", parameters: { type: "object", properties: {} } } },
+];
+async function runTool(name, args) {
+  try {
+    if (name === "web_search") { const r = await webSearch(String(args.query || "").slice(0, 220)); return r.length ? r.map((x, i) => "[" + (i + 1) + "] " + x.title + "\n" + x.url + (x.snippet ? "\n" + x.snippet : "")).join("\n\n") : "No results found."; }
+    if (name === "read_url") return await readUrl(String(args.url || ""));
+    if (name === "calculate") return safeCalc(args.expression);
+    if (name === "current_datetime") return new Date().toLocaleString("en-US", { timeZone: "America/Chicago", dateStyle: "full", timeStyle: "short" });
+  } catch (e) { return "Tool error: " + String(e.message || e); }
+  return "Unknown tool.";
+}
+
 app.get("/api/health", (req, res) => {
   res.json({ ok: true, keySet: Boolean(OPENROUTER_KEY) });
 });
@@ -107,21 +139,9 @@ app.get("/api/models", async (req, res) => {
 app.post("/api/chat", async (req, res) => {
   try {
     const { messages = [], model = "", memory = "" } = req.body || {};
-    let sys = memory && memory.trim()
+    const baseSys = memory && memory.trim()
       ? TEIG_SYSTEM + "\n\nWHAT YOU'VE LEARNED ABOUT CRAIG (he told you to remember this):\n" + memory.trim()
       : TEIG_SYSTEM;
-    // pull live web results when the latest message needs external/current facts
-    const lastUser = [...messages].reverse().find((x) => x.role === "user");
-    const q = lastUser ? String(lastUser.content || "") : "";
-    if (q && /\b(find|search|look ?up|google|info on|who is|who's|what is|what's the|where is|where can|price of|cost of|how much|how many|latest|recent|current|news on|review|reviews|contact|phone|address|website|hours|competitor|near me|stats? on)\b/i.test(q)) {
-      const results = await webSearch(q.slice(0, 220));
-      if (results.length) {
-        sys += "\n\nLIVE WEB RESULTS (answer from these; cite the URLs plainly; if they don't cover it, say so — never invent facts or links):\n" +
-          results.map((r, i) => "[" + (i + 1) + "] " + r.title + "\n" + r.url + (r.snippet ? "\n" + r.snippet : "")).join("\n\n");
-      } else {
-        sys += "\n\n(Web search came back empty for this one — tell Craig you couldn't pull live results and don't guess.)";
-      }
-    }
     const requested = model || "meta-llama/llama-3.3-70b-instruct:free";
     const fallbacks = [
       "deepseek/deepseek-chat-v3-0324:free",
@@ -130,21 +150,62 @@ app.post("/api/chat", async (req, res) => {
       "qwen/qwen-2.5-72b-instruct:free",
     ];
     const tryList = [requested, ...fallbacks.filter((m) => m !== requested)];
-    const msgs = [{ role: "system", content: sys }, ...messages];
-    let lastErr = "";
-    for (const m of tryList) {
-      try {
-        const r = await orFetch("/chat/completions", { method: "POST", body: JSON.stringify({ model: m, messages: msgs }) });
-        const j = await r.json();
-        if (r.ok && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content) {
-          return res.json({ reply: j.choices[0].message.content, model: m });
+
+    // Call the first model that answers; throws only if every model errors.
+    async function callModel(body) {
+      let lastErr = "";
+      for (const m of tryList) {
+        try {
+          const r = await orFetch("/chat/completions", { method: "POST", body: JSON.stringify({ ...body, model: m }) });
+          const j = await r.json();
+          if (r.ok && j.choices && j.choices[0] && j.choices[0].message) return { msg: j.choices[0].message, model: m };
+          lastErr = (j && j.error && (j.error.message || j.error)) || ("error " + r.status);
+        } catch (e) { lastErr = String(e.message || e); }
+      }
+      throw new Error(lastErr || "no model responded");
+    }
+
+    // ---- tool-using agent loop ----
+    try {
+      const convo = [{ role: "system", content: baseSys }, ...messages];
+      let usedModel = requested;
+      for (let round = 0; round < 5; round++) {
+        const { msg, model: um } = await callModel({ messages: convo, tools: TOOLS, tool_choice: "auto" });
+        usedModel = um;
+        if (msg.tool_calls && msg.tool_calls.length) {
+          convo.push(msg);
+          for (const tc of msg.tool_calls) {
+            let a = {};
+            try { a = JSON.parse((tc.function && tc.function.arguments) || "{}"); } catch (e) {}
+            const result = await runTool(tc.function && tc.function.name, a);
+            convo.push({ role: "tool", tool_call_id: tc.id, name: tc.function && tc.function.name, content: String(result).slice(0, 4500) });
+          }
+          continue;
         }
-        lastErr = (j && j.error && (j.error.message || j.error)) || ("error " + r.status);
-      } catch (e) {
-        lastErr = String(e.message || e);
+        if (msg.content != null) return res.json({ reply: msg.content, model: usedModel });
+      }
+      return res.json({ reply: "(Teig went deep on tools and didn't wrap up — ask once more.)", model: usedModel });
+    } catch (agentErr) {
+      // ---- fallback: plain chat (no tools), with a research-intent web inject ----
+      let sys = baseSys;
+      const lastUser = [...messages].reverse().find((x) => x.role === "user");
+      const q = lastUser ? String(lastUser.content || "") : "";
+      if (q && /\b(find|search|look ?up|google|info on|who is|who's|what is|what's the|where is|where can|price of|cost of|how much|how many|latest|recent|current|news on|review|reviews|contact|phone|address|website|hours|competitor|near me|stats? on)\b/i.test(q)) {
+        const results = await webSearch(q.slice(0, 220));
+        if (results.length) {
+          sys += "\n\nLIVE WEB RESULTS (answer from these; cite the URLs; never invent facts or links):\n" +
+            results.map((r, i) => "[" + (i + 1) + "] " + r.title + "\n" + r.url + (r.snippet ? "\n" + r.snippet : "")).join("\n\n");
+        } else {
+          sys += "\n\n(Web search came back empty — tell Craig you couldn't pull live results and don't guess.)";
+        }
+      }
+      try {
+        const { msg, model: um } = await callModel({ messages: [{ role: "system", content: sys }, ...messages] });
+        return res.json({ reply: msg.content || "", model: um });
+      } catch (e2) {
+        return res.status(502).json({ error: "Every model's busy right now — " + String(e2.message || e2).slice(0, 160) });
       }
     }
-    return res.status(502).json({ error: "Every model's busy right now — " + String(lastErr).slice(0, 160) });
   } catch (err) {
     res.status(err.status || 500).json({ error: String(err.message || err) });
   }
